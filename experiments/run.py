@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 LAUNCHES = 5
 SEED = 1
 PAUSE = 1.0  # seconds between launches
-THREADS = 8  # hardware threads of the computer the results come from
+THREADS = os.cpu_count()  # hardware threads of this computer
 WORK = 0.3  # seconds of repeats inside one launch, at least
 SHORTEST = 2e-5  # no repeat is counted as shorter than this
 # Rough speeds in FLOP/s. They only choose the number of repeats.

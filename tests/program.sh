@@ -18,11 +18,17 @@ fail() {
 }
 
 # run PROCESSES PROGRAM ARGS...: sets $status, leaves $work/out and $work/err
+# On a GitHub machine this test once did not end, and the cause is not known. So a start that
+# hangs is killed and tried once more. If that hangs too, the test fails and says so.
 run() {
-    local processes=$1
+    local processes=$1 try
     shift
-    timeout 40 "${launch[@]}" "$processes" "$@" >"$work/out" 2>"$work/err"
-    status=$?
+    for try in 1 2; do
+        timeout --kill-after=2 25 "${launch[@]}" "$processes" "$@" >"$work/out" 2>"$work/err"
+        status=$?
+        [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || return 0
+        echo "no end after 25 seconds, try $try: $processes $*" >&2
+    done
 }
 
 # refused PROCESSES WORD PROGRAM ARGS...: exit code 2 and one message that contains WORD

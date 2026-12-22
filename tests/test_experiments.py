@@ -90,7 +90,8 @@ def test_the_bytes_formulas():
 # ---- the commands, the order and the repeats
 
 
-def test_the_command_lines(tmp_path):
+def test_the_command_lines(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "THREADS", 8)
     job = run.Job("matmul", 2048, 8, "demand", prepare="once")
     words = run.command(job, tmp_path, 5)
     start = "mpirun --use-hwthread-cpus --bind-to none --mca osc ^ucx -n 8".split()
@@ -112,6 +113,8 @@ def test_the_command_lines(tmp_path):
     ]  # fmt: skip
     cached = run.command(run.Job("probe", 128, 2, "cached"), tmp_path, 3)
     assert cached[-5:] == [str(tmp_path / "probe"), "cached", "--repeat", "3", "--csv"]
+    monkeypatch.setattr(run, "THREADS", 2)  # a smaller computer
+    assert "--oversubscribe" in run.command(job, tmp_path, 5)
 
 
 def test_numpy_gets_its_threads():
