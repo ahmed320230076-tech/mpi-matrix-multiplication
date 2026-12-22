@@ -12,12 +12,13 @@ multiplication itself. Python scripts run the measurements, draw the figures and
 
 Size 2048 x 2048 unless stated otherwise, median of 5 launches, on a laptop with 4 cores and 8 hardware threads.
 
-- **The multiplication itself matters most.** At size 1024, cutting the work into pieces that fit the caches makes
-  one process 67 times faster than the textbook loops. Eight processes then add a factor of 2.0. The textbook loops on
-  eight processes are still 34 times slower than the good version on one.
+- **The multiplication itself matters most.** At size 1024, working in pieces that fit the caches, with vector
+  instructions, makes one process 67 times faster than the textbook loops. Eight processes then add a factor of 2.0.
+  The textbook loops on eight processes are still 34 times slower than the good version on one.
 - **Slower cores cost the most.** With the plain row split, eight processes need 0.206 s, and a perfect
   split would need 0.046 s. Of the difference, 0.073 s is cores that multiply more slowly when all are busy, 0.048 s
   is every process preparing the same matrix again, 0.030 s is moving data and 0.009 s is waiting for the slowest.
+  (These are means, so that the parts add up.)
 - **The computer sets a ceiling.** Even if all processes only multiply and nothing is moved, this computer gives at
   most 3.7 times the speed of one process. The best split gets 2.5 times.
 - **No split is clearly the best on this computer.** Rows on demand has the smallest median time with 2 to 7
@@ -89,8 +90,8 @@ Bytes that reached another process, size n = 360, in multiples of n^2 elements o
 - **textbook**: three loops, as in the formula. It walks down the columns of b, which defeats the caches.
 - **ordered**: the same additions with the two inner loops swapped, so that memory is read in order.
 - **packed**: b is first copied into narrow panels (*prepared*). The work is then cut into blocks that fit the caches
-  and small tiles that stay in registers, as Goto and van de Geijn describe it. It uses the vector types of the
-  compiler and no assembly.
+  and small tiles that stay in registers. Goto and van de Geijn describe this scheme; unlike theirs, this version does
+  not copy a. It uses the vector types of the compiler and no assembly.
 
 <!-- table:kernels -->
 | kernel | split | processes | seconds | GFLOP/s |
@@ -172,8 +173,9 @@ At size 32, the row split on four processes takes 5.9 times as long as one proce
 
 ## How I know the products are right
 
-- Every measured product was checked with Freivalds' test: it compares a(bx) with cx for a random vector x. The
-  matrices hold whole numbers, so the comparison is exact. A wrong product passes with a chance below one in a million.
+- During the measurements every product of `matmul` was checked with Freivalds' test: it compares a(bx) with cx for a
+  random vector x. The matrices hold whole numbers, so the comparison is exact. A wrong product passes with a chance
+  below one in a million.
 - The tests compare every split and every kernel with a plain triple loop, element by element, on 1 to 9 processes and
   for sizes that do not divide evenly. They also run with AddressSanitizer and UBSan.
 - The bytes are counted by standing in for the MPI calls (MPI's profiling interface). A test fails if the program starts
