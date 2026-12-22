@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake libopenmpi-dev openmpi-bin python3-mpi4py python3-numpy python3-matplotlib python3-pytest
+
+      - name: Build
+        run: |
+          cmake -B build -DMATMUL_WERROR=ON
+          cmake --build build -j4
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # tests/CMakeLists.txt sets what Open MPI needs to run under the sanitizer.
+      - name: Test with AddressSanitizer and UBSan
+        run: |
+          cmake -B build/sanitized -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMATMUL_WERROR=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+          cmake --build build/sanitized -j4
+          ctest --test-dir build/sanitized --output-on-failure
+
+      # python/ and tests/; the experiments are tried on tiny sizes with the programs in build/.
+      - name: Python tests
+        run: /usr/bin/python3 -m pytest -q -p no:cacheprovider
+
+      - name: Ruff
+        run: pipx run ruff check
