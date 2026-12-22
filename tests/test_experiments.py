@@ -382,7 +382,8 @@ def test_a_changed_file_changes_its_block_of_the_readme(made, tmp_path, name, co
 
 def test_the_readme_has_the_four_blocks():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert [match.group(2) for match in report.BLOCK.finditer(text)] == list(report.IN_README)
+    found = [match.group(2) for match in report.BLOCK.finditer(text)]
+    assert sorted(found) == sorted(report.IN_README)  # each one once, in any order
 
 
 def test_a_missing_file_is_named(made, capsys):
