@@ -1,4 +1,5 @@
 // The parts that need no second process: splitting, matrices, Freivalds' check, options.
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -59,6 +60,22 @@ void test_random_matrix() {
         refused = true;
     }
     CHECK(refused);
+}
+
+void test_random_factors() {
+    const Factors one = random_factors(20, 30, 20, 1);
+    const Factors two = random_factors(20, 30, 20, 2);
+    CHECK(one.a.rows == 20 && one.a.cols == 30 && one.b.rows == 30 && one.b.cols == 20);
+    CHECK(one.a.data != two.a.data && one.b.data != two.b.data);  // the seed reaches both
+}
+
+// A wrong row passes for at most one value of each entry of x: the range gives the chance.
+void test_check_vector() {
+    const std::vector<double> x = check_vector(1000, 1);
+    CHECK(x.size() == 1000);
+    for (double value : x)
+        CHECK(value >= 0 && value < (1 << 20) && value == std::floor(value));
+    CHECK(*std::max_element(x.begin(), x.end()) >= (1 << 19));
 }
 
 void test_freivalds() {
@@ -150,6 +167,14 @@ void test_options() {
     CHECK(refused({"--split", "rows", "--rows", "1", "--inner", "20000", "--cols", "20000",
                    "--check"},
                   "--check"));
+    // The limit itself is accepted, one more is not.
+    const auto checked = [](long long inner) {
+        return std::vector<std::string>{"--split", "rows",    "--rows",
+                                        "1",       "--inner", std::to_string(inner),
+                                        "--cols",  "1",       "--check"};
+    };
+    CHECK(parse(checked(kMaxCheckedTerms)).inner == kMaxCheckedTerms);
+    CHECK(refused(checked(kMaxCheckedTerms + 1), "--check"));
 }
 
 void test_prepare_option() {
@@ -190,6 +215,8 @@ int main() {
     test_part();
     test_bundle_rows();
     test_random_matrix();
+    test_random_factors();
+    test_check_vector();
     test_freivalds();
     test_options();
     test_prepare_option();

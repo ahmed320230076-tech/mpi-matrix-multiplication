@@ -101,17 +101,15 @@ int run(const Options& o, MPI_Comm comm) {
     int processes = 0;
     MPI_Comm_rank(comm, &rank);
     MPI_Comm_size(comm, &processes);
-    Matrix a;
-    Matrix b;
+    Factors factors;
     Matrix c;
     if (rank == 0) {
-        a = random_matrix(o.rows, o.inner, 2 * o.seed);
-        b = random_matrix(o.inner, o.cols, 2 * o.seed + 1);
+        factors = random_factors(o.rows, o.inner, o.cols, o.seed);
         c = Matrix(o.rows, o.cols);
         print_heading(o, processes);
     }
     const Job job{o.rows,        o.inner,       o.cols,        o.kernel, o.prepare,
-                  a.data.data(), b.data.data(), c.data.data(), comm};
+                  factors.a.data.data(), factors.b.data.data(), c.data.data(), comm};
     const Multiply multiply = function_of(o.split);
     Workspace work;
 

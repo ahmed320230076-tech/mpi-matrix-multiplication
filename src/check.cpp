@@ -21,10 +21,15 @@ std::vector<double> times(const double* matrix, int rows, int cols, const std::v
 
 }  // namespace
 
+std::vector<double> check_vector(int size, std::uint64_t seed) {
+    std::mt19937_64 generator(seed);
+    std::vector<double> x(static_cast<std::size_t>(size));
+    for (double& value : x) value = static_cast<double>(generator() % (1u << 20));
+    return x;
+}
+
 bool product_is_right(const double* a, const double* b, const double* c, int rows, int inner,
                       int cols, std::uint64_t seed) {
-    std::mt19937_64 generator(seed);
-    std::vector<double> x(static_cast<std::size_t>(cols));
-    for (double& value : x) value = static_cast<double>(generator() % (1u << 20));
+    const std::vector<double> x = check_vector(cols, seed);
     return times(a, rows, inner, times(b, inner, cols, x)) == times(c, rows, cols, x);
 }

@@ -15,7 +15,14 @@ def check_under_mpi():
     import numpy as np
     from mpi4py import MPI
 
-    from row_split import multiply
+    from row_split import multiply, row_counts
+
+    # A wrong balance still gives a right product, so it is looked at on its own.
+    for rows in range(20):
+        for processes in range(1, 9):
+            counts = row_counts(rows, processes)
+            assert len(counts) == processes and sum(counts) == rows
+            assert max(counts) - min(counts) <= 1
 
     comm = MPI.COMM_WORLD
     rng = np.random.default_rng(2)

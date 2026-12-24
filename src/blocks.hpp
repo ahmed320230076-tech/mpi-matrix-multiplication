@@ -31,4 +31,4 @@ void gather_blocks(const double* local, double* full, int full_cols,
 // All of b for every process of the rows and demand splits, ready to multiply with. With
 // Prepare::each process 0 sends b and every process prepares its copy; with Prepare::once
 // process 0 prepares b and sends the prepared form. The result points into `work`.
-TimedRight share_b(const Job& job, Workspace& work, ComputeTime& time);
+TimedPreparedB share_b(const Job& job, Workspace& work, ComputeTime& time);

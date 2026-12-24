@@ -78,8 +78,8 @@ ComputeTime multiply_cannon(const Job& job, Workspace& work) {
     for (int step = 0; step < q; ++step) {
         const int k = (start + step) % q;
         const int width = part(job.inner, q, k).count;
-        TimedRight right(job.kernel, work.b.data(), width, cols, cols, work.panels, time);
-        right.multiply_add(work.a.data(), rows, width, c, c_stride);
+        TimedPreparedB prepared_b(job.kernel, work.b.data(), width, cols, cols, work.panels, time);
+        prepared_b.multiply_add(work.a.data(), rows, width, c, c_stride);
         if (step + 1 == q) break;  // nobody needs the blocks after the last step
         const int next = (k + 1) % q;
         shift(work.a, work.spare, a_size(k), a_size(next), grid.along_row, 1);

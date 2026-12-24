@@ -19,10 +19,11 @@ Size 2048 x 2048 unless stated otherwise, median of 5 launches, on a laptop with
   split would need 0.046 s. Of the difference, 0.073 s is cores that multiply more slowly when all are busy, 0.048 s
   is every process preparing the same matrix again, 0.030 s is moving data and 0.009 s is waiting for the slowest.
   (These are means, so that the parts add up.)
-- **The computer sets a ceiling.** Even if all processes only multiply and nothing is moved, this computer gives at
-  most 3.7 times the speed of one process. The best split gets 2.5 times.
+- **The computer sets a ceiling.** Even if all processes only multiply and nothing is moved, this computer gives about
+  3.7 times the speed of one process (a measurement, not a law: see Limits). The best split gets 2.5 times.
 - **No split is clearly the best on this computer.** Rows on demand has the smallest median time with 2 to 7
-  processes, but its range overlaps those of most others.
+  processes. It is clearly faster than others in two places only: with 3 processes it beats rows each, with 5
+  rows each and SUMMA. In every other comparison the ranges overlap.
 - **Small matrices are not worth it.** Four processes are reliably faster than one from size 768 on with rows and rows
   on demand, and from 1024 on with SUMMA.
 - **Grids move less.** With 36 processes the row split moves 36.9 n² numbers and SUMMA 12.9 n². That should matter
@@ -82,7 +83,7 @@ How much each one moves, counted by the program and compared with a formula:
 | 25 | 25.9167 (25.9200) | 26.4500 | 10.8800 (10.8800) | 12.4800 (12.4800) |
 | 36 | 36.9444 (36.9444) | 37.7222 | 12.9167 (12.9167) | 14.5833 (14.5833) |
 
-Bytes that reached another process, size n = 360, in multiples of n^2 elements of 8 bytes (formula in brackets). rows once sends b in its prepared form, padded to whole panels; what it moves more than rows each is that padding.
+Bytes that reached another process, size n = 360, in multiples of n^2 elements of 8 bytes (formula in brackets). rows once sends b in its prepared form, padded to whole panels; what it moves more than rows each is that padding. With 16 and 25 processes 360 rows do not divide evenly: process 0 keeps the larger share, so a little less moves than the formula says.
 <!-- /table -->
 
 ## Three versions of the multiplication
@@ -111,8 +112,8 @@ Bytes that reached another process, size n = 360, in multiples of n^2 elements o
 Size 1024 x 1024. Median (min to max) of 5 launches.
 <!-- /table -->
 
-NumPy is a hard opponent: on one thread my packed version takes 15 % longer, and NumPy with 8 threads is 1.9 times
-faster than my program with 8 processes.
+NumPy is a hard opponent. At size 1024, on one thread my packed version takes 15 % longer, and NumPy with 8
+threads is 1.9 times faster than my program with 8 processes.
 
 ## More processes
 
@@ -162,8 +163,11 @@ Seconds, size 2048, means over 5 launches. The five parts add up to the total.
 - **waiting for the slowest**: the process that computes longest, compared with the average.
 - **moving data**: everything else.
 
-Why are the cores slower? Shared memory is not the only reason. If every process multiplies small matrices that stay in
-the cache of its own core, four of them still reach only 67 % of the speed of one process alone. With more than 4
+For rows on demand, *slower cores* also holds the cost of multiplying small bundles of rows, which is slower even with
+one process alone.
+
+Why are the cores slower? Shared memory is not the only reason. Even when four processes multiply small matrices that
+stay in the caches of their own cores, each of them reaches only 67 % of the speed it has alone. With more than 4
 processes, some also have to share a core. I did not measure the clock rate, so I can't say how much of it that
 explains.
 
@@ -173,9 +177,9 @@ At size 32, the row split on four processes takes 5.9 times as long as one proce
 
 ## How I know the products are right
 
-- During the measurements every product of `matmul` was checked with Freivalds' test: it compares a(bx) with cx for a
-  random vector x. The matrices hold whole numbers, so the comparison is exact. A wrong product passes with a chance
-  below one in a million.
+- During the measurements every timed product of `matmul` was checked with Freivalds' test: it compares a(bx)
+  with cx for a random vector x. The matrices hold whole numbers, so the comparison is exact. A wrong product
+  passes with a chance below one in a million.
 - The tests compare every split and every kernel with a plain triple loop, element by element, on 1 to 9 processes and
   for sizes that do not divide evenly. They also run with AddressSanitizer and UBSan.
 - The bytes are counted by standing in for the MPI calls (MPI's profiling interface). A test fails if the program starts

@@ -47,23 +47,24 @@ void compare(Sizes s, int extra, int calls) {
 
     // The same object serves several groups of rows.
     const int step = std::max(1, (s.rows + calls - 1) / calls);
-    const auto check_product = [&](const Right& right) {
+    const auto check_product = [&](const PreparedB& prepared_b) {
         Buffer c = start.data;
         for (int i = 0; i < s.rows; i += step)
-            right.multiply_add(a.data.data() + row_start(i, a_stride), std::min(step, s.rows - i),
-                               a_stride, c.data() + row_start(i + 1, c_stride), c_stride);
+            prepared_b.multiply_add(a.data.data() + row_start(i, a_stride),
+                                    std::min(step, s.rows - i),
+                                    a_stride, c.data() + row_start(i + 1, c_stride), c_stride);
         CHECK(c.empty() || std::memcmp(c.data(), expected.data(), c.size() * sizeof(double)) == 0);
     };
 
     for (Kernel kernel : {Kernel::textbook, Kernel::ordered, Kernel::packed}) {
         Buffer storage;
-        const Right right(kernel, b.data.data(), s.inner, s.cols, b_stride, storage);
-        check_product(right);
+        const PreparedB prepared_b(kernel, b.data.data(), s.inner, s.cols, b_stride, storage);
+        check_product(prepared_b);
         // Without packing, data() is b with its padding and cannot be copied as one piece.
         if (kernel != Kernel::packed && extra != 0) continue;
-        const Buffer arrived(right.data(),
-                             right.data() + prepared_size(kernel, s.inner, s.cols));
-        check_product(Right::from_prepared(kernel, arrived.data(), s.inner, s.cols));
+        const Buffer arrived(prepared_b.data(),
+                             prepared_b.data() + prepared_size(kernel, s.inner, s.cols));
+        check_product(PreparedB::from_prepared(kernel, arrived.data(), s.inner, s.cols));
     }
 }
 
@@ -82,8 +83,8 @@ void test_prepared_form() {
 
             Buffer storage;
             storage.assign(static_cast<std::size_t>(size) + 7, left_over);
-            const Right right(Kernel::packed, b.data.data(), inner, cols, cols, storage);
-            CHECK(right.data() == storage.data());
+            const PreparedB prepared_b(Kernel::packed, b.data.data(), inner, cols, cols, storage);
+            CHECK(prepared_b.data() == storage.data());
             CHECK(storage.size() == static_cast<std::size_t>(size));
             CHECK(std::count(storage.begin(), storage.end(), 1.0) == row_start(inner, cols));
             CHECK(std::count(storage.begin(), storage.end(), 0.0) == size - row_start(inner, cols));
@@ -91,7 +92,7 @@ void test_prepared_form() {
             // The other two kernels prepare nothing.
             for (Kernel kernel : {Kernel::textbook, Kernel::ordered}) {
                 Buffer untouched;
-                const Right plain(kernel, b.data.data(), inner, cols, cols, untouched);
+                const PreparedB plain(kernel, b.data.data(), inner, cols, cols, untouched);
                 CHECK(plain.data() == b.data.data() && untouched.empty());
                 CHECK(prepared_size(kernel, inner, cols) == row_start(inner, cols));
             }

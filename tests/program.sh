@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The programs as a user runs them: output, exit codes and messages.
-#   program.sh matmul matmul_wrong probe mpiexec [mpiexec options ...] -n
+#   program.sh matmul matmul_wrong matmul_lazy probe mpiexec [mpiexec options ...] -n
 set -u
 matmul=$1
 wrong=$2
-probe=$3
-shift 3
+lazy=$3
+probe=$4
+shift 4
 launch=("$@")
 
 work=$(mktemp -d)
@@ -111,6 +112,13 @@ run 3 "$wrong" --split rows --size 16 --check --csv
 [ "$status" -eq 1 ] || fail "wrong product: exit code $status, expected 1"
 grep -q "wrong product" "$work/err" || fail "wrong product: no message"
 [ "$(wc -l <"$work/out")" -eq 1 ] || fail "wrong product: a result line was printed"
+
+# Right in repeat 1, nothing written in repeat 2: that must not pass with the c of before.
+run 2 "$lazy" --split rows --size 16 --warmup 0 --repeat 2 --check --csv
+[ "$status" -eq 1 ] || fail "lazy product: exit code $status, expected 1"
+grep -q "wrong product from the rows split in repeat 2" "$work/err" ||
+    fail "lazy product: no message for repeat 2"
+[ "$(wc -l <"$work/out")" -eq 2 ] || fail "lazy product: expected the line of repeat 1 only"
 
 # probe KIND ARGS...: 3 processes, 2 repeats, one speed for each
 probe() {

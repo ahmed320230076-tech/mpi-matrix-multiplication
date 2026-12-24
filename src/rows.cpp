@@ -49,9 +49,9 @@ ComputeTime multiply_rows(const Job& job, Workspace& work) {
         c = work.c.data();
     }
     ComputeTime time;
-    TimedRight right = share_b(job, work, time);
+    TimedPreparedB prepared_b = share_b(job, work, time);
     fill_block(c, job.cols, mine, job.cols, 0.0);
-    right.multiply_add(a, mine, job.inner, c, job.cols);
+    prepared_b.multiply_add(a, mine, job.inner, c, job.cols);
 
     if (rank == 0) {
         MPI_Gatherv(MPI_IN_PLACE, 0, MPI_DOUBLE, job.c, of_c.counts.data(), of_c.starts.data(),

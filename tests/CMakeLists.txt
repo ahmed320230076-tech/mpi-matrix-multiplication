@@ -22,15 +22,23 @@ target_link_libraries(test_splits PRIVATE matmul_core)
 foreach(processes RANGE 1 9)
   add_test(NAME splits_${processes}
     COMMAND ${launch} ${processes} $<TARGET_FILE:test_splits>)
+  # So that ctest -j does not start more processes at once than it was told to.
+  set_tests_properties(splits_${processes} PROPERTIES PROCESSORS ${processes})
 endforeach()
 
 # matmul with a rows split that gets one element wrong: the program must notice.
 add_executable(matmul_wrong ${PROJECT_SOURCE_DIR}/src/matmul.cpp wrong_rows.cpp)
 target_link_libraries(matmul_wrong PRIVATE matmul_core)
 
+# matmul with a rows split that works once only: every repeat must be checked, each with a
+# cleared c.
+add_executable(matmul_lazy ${PROJECT_SOURCE_DIR}/src/matmul.cpp lazy_rows.cpp)
+target_link_libraries(matmul_lazy PRIVATE matmul_core)
+
 add_test(NAME program
   COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/program.sh
-          $<TARGET_FILE:matmul> $<TARGET_FILE:matmul_wrong> $<TARGET_FILE:probe> ${launch})
+          $<TARGET_FILE:matmul> $<TARGET_FILE:matmul_wrong>
+          $<TARGET_FILE:matmul_lazy> $<TARGET_FILE:probe> ${launch})
 
 add_test(NAME meter_covers
   COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR}/src

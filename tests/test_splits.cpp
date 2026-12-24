@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <random>
+#include <vector>
 
 #include "algorithms.hpp"
 #include "grid.hpp"
@@ -18,6 +19,29 @@ namespace {
 
 int rank = 0;
 int processes = 0;
+
+// For test_demand_shares_the_work.
+bool others_first = false;
+constexpr int kTook = 7;
+constexpr int kGoOn = 8;
+
+// Process 0: returns when every other process has its first bundle, and lets them go on. It
+// gives up after 20 seconds, so that a split in which the others take nothing fails the test
+// and does not hang.
+void wait_for_the_others() {
+    const double end = MPI_Wtime() + 20.0;
+    std::vector<int> waiting;
+    while (static_cast<int>(waiting.size()) < processes - 1 && MPI_Wtime() < end) {
+        int there = 0;
+        MPI_Status status;
+        PMPI_Iprobe(MPI_ANY_SOURCE, kTook, MPI_COMM_WORLD, &there, &status);
+        if (!there) continue;
+        PMPI_Recv(nullptr, 0, MPI_INT, status.MPI_SOURCE, kTook, MPI_COMM_WORLD,
+                  MPI_STATUS_IGNORE);
+        waiting.push_back(status.MPI_SOURCE);
+    }
+    for (int other : waiting) PMPI_Send(nullptr, 0, MPI_INT, other, kGoOn, MPI_COMM_WORLD);
+}
 
 struct Sizes {
     int rows;
@@ -104,7 +128,7 @@ void compare(Multiply multiply, Sizes s, Kernel kernel, Prepare prepare, Workspa
             expected = Matrix(s.rows, s.cols);
             std::fill(expected.data.begin(), expected.data.end(), 0.0);
             Buffer unused;
-            Right(Kernel::textbook, b.data.data(), s.inner, s.cols, s.cols, unused)
+            PreparedB(Kernel::textbook, b.data.data(), s.inner, s.cols, s.cols, unused)
                 .multiply_add(a.data.data(), s.rows, s.inner, expected.data.data(), s.cols);
         }
         const Job job{s.rows,        s.inner,       s.cols,        kernel,        prepare,
@@ -158,14 +182,15 @@ void test_clock() {
     Buffer storage;
 
     ComputeTime time;
-    TimedRight right(Kernel::packed, b.data.data(), n, n, n, storage, time);
+    TimedPreparedB prepared_b(Kernel::packed, b.data.data(), n, n, n, storage, time);
     CHECK(time.prepare > 0.0 && time.multiply == 0.0);
     const double prepare = time.prepare;
-    right.multiply_add(a.data.data(), n, n, c.data.data(), n);
+    prepared_b.multiply_add(a.data.data(), n, n, c.data.data(), n);
     CHECK(time.multiply > 0.0 && time.prepare == prepare);
 
     ComputeTime other;
-    TimedRight arrived(Right::from_prepared(Kernel::packed, right.data(), n, n), other);
+    TimedPreparedB arrived(PreparedB::from_prepared(Kernel::packed, prepared_b.data(), n, n),
+                           other);
     CHECK(other.prepare == 0.0 && other.multiply == 0.0);
     arrived.multiply_add(a.data.data(), n, n, c.data.data(), n);
     CHECK(other.multiply > 0.0 && other.prepare == 0.0);
@@ -233,7 +258,60 @@ void test_square_formulas() {
     }
 }
 
+// What a process puts into or gets from the memory of another is counted, by the caller.
+void test_meter_counts_one_sided() {
+    double data[3] = {1, 2, 3};
+    RootWindow<double> window(MPI_COMM_WORLD, 3);
+    const long long before = meter_bytes();
+    if (rank == 1) {
+        MPI_Put(data, 3, MPI_DOUBLE, 0, 0, 3, MPI_DOUBLE, window.handle());
+        MPI_Win_flush(0, window.handle());
+        MPI_Get(data, 2, MPI_DOUBLE, 0, 0, 2, MPI_DOUBLE, window.handle());
+        MPI_Win_flush(0, window.handle());
+    }
+    CHECK(meter_bytes() - before == (rank == 1 ? 8 * (3 + 2) : 0));
+}
+
+// On demand the others take rows too. Process 0 is held back until each of them has its
+// first bundle, so that this does not depend on who is faster.
+void test_demand_shares_the_work() {
+    const int n = 100;  // more bundles than processes
+    const Matrix a = random_matrix(n, n, 1);
+    const Matrix b = random_matrix(n, n, 2);
+    Matrix c(n, n);
+    Workspace work;
+    const Job job{n,
+                  n,
+                  n,
+                  Kernel::packed,
+                  Prepare::once,
+                  a.data.data(),
+                  b.data.data(),
+                  c.data.data(),
+                  MPI_COMM_WORLD};
+    others_first = true;
+    const ComputeTime time = multiply_demand(job, work);
+    CHECK(rank == 0 || time.multiply > 0.0);
+}
+
 }  // namespace
+
+// Stands in for MPI_Fetch_and_op, as src/meter.cpp does for other calls. If others_first is
+// set, every other process takes one bundle and then waits until all of them have one, and
+// process 0 takes its first bundle only after that. So each of the others gets rows.
+int MPI_Fetch_and_op(const void* add, void* old, MPI_Datatype type, int target, MPI_Aint offset,
+                     MPI_Op op, MPI_Win window) {
+    const bool first = others_first;
+    others_first = false;
+    if (first && rank == 0) wait_for_the_others();
+    const int status = PMPI_Fetch_and_op(add, old, type, target, offset, op, window);
+    if (first && rank != 0) {
+        PMPI_Win_flush(target, window);
+        PMPI_Send(nullptr, 0, MPI_INT, 0, kTook, MPI_COMM_WORLD);
+        PMPI_Recv(nullptr, 0, MPI_INT, 0, kGoOn, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+    }
+    return status;
+}
 
 int main(int argc, char** argv) {
     MPI_Init(&argc, &argv);
@@ -241,6 +319,8 @@ int main(int argc, char** argv) {
     MPI_Comm_size(MPI_COMM_WORLD, &processes);
 
     test_meter_ignores_self();
+    if (processes > 1) test_meter_counts_one_sided();
+    test_demand_shares_the_work();
     test_square_formulas();
     test_clock();
     test_who_prepares();

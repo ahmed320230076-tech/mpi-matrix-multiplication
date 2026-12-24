@@ -4,7 +4,7 @@
 ComputeTime multiply_serial(const Job& job, Workspace& work) {
     ComputeTime time;
     fill_block(job.c, job.cols, job.rows, job.cols, 0.0);
-    TimedRight right(job.kernel, job.b, job.inner, job.cols, job.cols, work.panels, time);
-    right.multiply_add(job.a, job.rows, job.inner, job.c, job.cols);
+    TimedPreparedB prepared_b(job.kernel, job.b, job.inner, job.cols, job.cols, work.panels, time);
+    prepared_b.multiply_add(job.a, job.rows, job.inner, job.c, job.cols);
     return time;
 }

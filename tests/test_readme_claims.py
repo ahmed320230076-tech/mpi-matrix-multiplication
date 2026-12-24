@@ -128,7 +128,8 @@ CLAIMS = [
         rows_on_eight,
     ),
     (
-        "at most {:.1f} times the speed of one process. The best split gets {:.1f} times.",
+        "gives about {:.1f} times the speed of one process (a measurement, not a law: see Limits). "
+        "The best split gets {:.1f} times.",
         lambda: [max(ceiling(p) for p in range(1, 9)), best_speedup()],
     ),
     (
@@ -153,7 +154,7 @@ CLAIMS = [
         ],
     ),
     (
-        "still reach only {:.0%} of the speed of one process alone",
+        "each of them reaches only {:.0%} of the speed it has alone",
         lambda: [speed_together("cached", 4) / 4 / speed_together("cached", 1)],
     ),
     (
@@ -206,6 +207,23 @@ def test_demand_has_the_smallest_median_with_2_to_7_processes_and_5_make_once_fa
     assert apart == [5]
 
 
+def test_where_demand_is_clearly_faster():
+    beaten = {}
+    for p in range(2, 8):
+        times = {}
+        for row in rows("scaling", processes=p):
+            times.setdefault((row["split"], row["prepare"]), []).append(float(row["seconds"]))
+        demand = times.pop(("demand", "once"))
+        slower = [job for job, other in times.items() if max(demand) < min(other)]
+        if slower:
+            beaten[p] = sorted(slower)
+    assert beaten == {3: [("rows", "each")], 5: [("rows", "each"), ("summa", "-")]}
+    assert (
+        "with 3 processes it beats rows each, with 5 rows each and SUMMA. "
+        "In every other comparison the ranges overlap."
+    ) in plain(README)
+
+
 def test_every_product_was_checked():
     for name in ("scaling", "sizes", "bytes", "kernels"):
         assert {row["check"] for row in rows(name)} == {"ok"}
@@ -213,7 +231,7 @@ def test_every_product_was_checked():
 
 def test_the_tables_are_up_to_date():
     assert report.fill_readme(README, report.readme_tables(RESULTS)) == README
-    tables = {name: make(RESULTS) for name, (_, make) in report.TABLES.items()}
+    tables = report.summary_tables(RESULTS)
     assert (RESULTS / "summary.md").read_text(encoding="utf-8") == report.summary(tables)
 
 

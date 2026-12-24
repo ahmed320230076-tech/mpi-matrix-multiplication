@@ -1,7 +1,8 @@
 // probe: how fast each process multiplies while all of them do. Only multiplying is timed,
 // nothing is sent.
 //   probe busy --size N: each process multiplies the rows it would get in the rows split.
-//                        The matrices are large and come from the shared memory.
+//                        The matrices do not fit in the cache of a core, so they are
+//                        read from the main memory, which all cores share.
 //   probe cached:        each process multiplies small matrices of its own, which stay in
 //                        its core's cache. What it loses is not the memory's fault.
 #include <mpi.h>
@@ -71,7 +72,8 @@ std::vector<double> speeds_of(const Load& load, int repeats, int rank) {
     Matrix c(load.rows, load.cols);
     Buffer panels;
     ComputeTime time;
-    TimedRight right(Kernel::packed, b.data.data(), load.inner, load.cols, load.cols, panels, time);
+    TimedPreparedB prepared_b(Kernel::packed, b.data.data(), load.inner, load.cols, load.cols,
+                              panels, time);
 
     std::vector<double> speeds;
     for (int repeat = 0; repeat <= repeats; ++repeat) {
@@ -79,7 +81,8 @@ std::vector<double> speeds_of(const Load& load, int repeats, int rank) {
         MPI_Barrier(MPI_COMM_WORLD);
         const double before = time.multiply;
         for (int i = 0; i < load.products; ++i)
-            right.multiply_add(a.data.data(), load.rows, load.inner, c.data.data(), load.cols);
+            prepared_b.multiply_add(a.data.data(), load.rows, load.inner, c.data.data(),
+                                    load.cols);
         if (repeat > 0)  // the first one is the warm-up
             speeds.push_back(gflops(load.rows, load.inner, load.cols, load.products,
                                     time.multiply - before));

@@ -53,6 +53,7 @@ def test_faster_only_if_the_ranges_do_not_overlap():
     assert report.faster([1.0, 1.1], [1.2, 1.3])
     assert not report.faster([1.0, 1.25], [1.2, 1.3])
     assert not report.faster([1.2, 1.3], [1.0, 1.1])
+    assert not report.faster([1.0, 1.2], [1.2, 1.3])  # ranges that only touch
 
 
 def test_from_which_size_on():
@@ -145,6 +146,12 @@ def test_the_jobs_of_the_experiments():
     assert len(run.busy(False)) == 16
     assert len(run.sizes(False)) == 4 * 12
     assert sorted({j.processes for j in run.bytes_moved(False)}) == [1, 4, 9, 16, 25, 36]
+    near = run.near_1024(False)
+    assert {(j.size, j.kernel) for j in near} == {
+        (size, kernel) for size in (1000, 1023, 1024, 1025) for kernel in run.KERNELS
+    }
+    assert len(near) == 12 and {(j.split, j.processes) for j in near} == {("serial", 1)}
+    assert {run.repeats(j) for j in near} == {5}
 
 
 def test_the_launches_are_in_one_random_order():
@@ -259,7 +266,7 @@ def made_up(folder):
     """A results folder with made-up numbers: one process needs 1 s, launch n is n % slower."""
     folder.mkdir()
     launches = (1, 2, 3)
-    kernels, scaling, busy, sizes, moved = [], [], [], [], []
+    kernels, scaling, busy, sizes, moved, near = [], [], [], [], [], []
     for n in launches:
         slow = 1 + n / 100
         kernels += [matmul_line(n, "serial", "-", 1, 64, 0.02 * slow, k) for k in run.KERNELS]
@@ -277,6 +284,9 @@ def made_up(folder):
                      "rank": rank, "repeat": 1, "gflops": speed + n}
                     for rank in range(p)
                 ]  # fmt: skip
+        for size, textbook in ((1023, 2), (1024, 4)):
+            for kernel, seconds in zip(run.KERNELS, (textbook, 1, 0.5)):
+                near.append(matmul_line(n, "serial", "-", 1, size, seconds * slow, kernel))
         for size in (32, 64, 128):
             sizes.append(matmul_line(n, "serial", "-", 1, size, 0.010 * slow))
             for split in ("rows", "demand", "summa"):
@@ -288,7 +298,9 @@ def made_up(folder):
                 real = "rows" if prepare == "once" else split
                 value = int(report.formula(real, p, 36)) + (64 if prepare == "once" else 0)
                 moved.append(matmul_line(n, split, prepare, p, 36, 0.001, moved=value))
-    for name, rows in zip(run.EXPERIMENTS, (kernels, scaling, busy, sizes, moved)):
+    for name, rows in zip(
+        run.EXPERIMENTS, (kernels, scaling, busy, sizes, moved, near), strict=True
+    ):
         write_csv(folder / f"{name}.csv", rows)
     return folder
 
@@ -329,6 +341,37 @@ def test_overlapping_ranges_are_not_called_faster(made):
     write_csv(made / "scaling.csv", rows)
     text = report.scaling_table(made)
     assert "of demand once; its range overlaps that of rows each, rows once and summa." in text
+
+
+def test_the_time_of_one_process_is_a_median(made):
+    rows = read_csv(made, "scaling")
+    for row in rows:
+        if row["split"] == "serial":
+            row["seconds"] = {"1": "1", "2": "2", "3": "6"}[row["launch"]]
+            row["mean_prepare"] = {"1": "0.01", "2": "0.02", "3": "0.09"}[row["launch"]]
+    write_csv(made / "scaling.csv", rows)
+    scaling = report.Scaling(made)
+    assert (scaling.t1, scaling.p1) == (2.0, 0.02)
+
+
+def test_the_table_beside_1024(made):
+    text = report.near_table(made)
+    assert cells(text, 1024)[1:] == [
+        "4.08 (4.04 to 4.12)",
+        "1.02 (1.01 to 1.03)",
+        "0.51 (0.505 to 0.515)",
+        "8",
+    ]
+    assert cells(text, 1023)[-1] == "4"
+
+
+def test_the_summary_has_the_sizes_beside_1024_once_they_are_measured(made):
+    arguments = ["--results", str(made)]
+    assert report.main(arguments) == 0
+    assert "1024 a special size" in (made / "summary.md").read_text(encoding="utf-8")
+    (made / "near_1024.csv").unlink()
+    assert report.main(arguments) == 0
+    assert "1024 a special size" not in (made / "summary.md").read_text(encoding="utf-8")
 
 
 def test_the_parts_table(made):

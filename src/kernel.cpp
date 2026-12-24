@@ -41,21 +41,23 @@ std::ptrdiff_t prepared_size(Kernel kernel, int inner, int cols) {
     return row_start(inner, kernel == Kernel::packed ? packed::padded_cols(cols) : cols);
 }
 
-Right::Right(Kernel kernel, const double* data, int inner, int cols, int stride)
+PreparedB::PreparedB(Kernel kernel, const double* data, int inner, int cols, int stride)
     : kernel_(kernel), data_(data), inner_(inner), cols_(cols), stride_(stride) {}
 
-Right::Right(Kernel kernel, const double* b, int inner, int cols, int stride, Buffer& storage)
-    : Right(kernel, b, inner, cols, stride) {
+PreparedB::PreparedB(Kernel kernel, const double* b, int inner, int cols, int stride,
+                     Buffer& storage)
+    : PreparedB(kernel, b, inner, cols, stride) {
     if (kernel_ != Kernel::packed) return;
     packed::pack(b, inner_, cols_, stride_, storage);
     data_ = storage.data();
 }
 
-Right Right::from_prepared(Kernel kernel, const double* prepared, int inner, int cols) {
-    return Right(kernel, prepared, inner, cols, cols);
+PreparedB PreparedB::from_prepared(Kernel kernel, const double* prepared, int inner, int cols) {
+    return PreparedB(kernel, prepared, inner, cols, cols);
 }
 
-void Right::multiply_add(const double* a, int rows, int a_stride, double* c, int c_stride) const {
+void PreparedB::multiply_add(const double* a, int rows, int a_stride, double* c,
+                             int c_stride) const {
     switch (kernel_) {
         case Kernel::textbook:
             textbook(a, rows, a_stride, data_, inner_, cols_, stride_, c, c_stride);

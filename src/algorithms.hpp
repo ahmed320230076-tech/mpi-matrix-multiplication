@@ -58,31 +58,32 @@ struct ComputeTime {
 };
 
 // The kernel with a clock: it adds what preparing b and multiply_add take to `time`.
-class TimedRight {
+class TimedPreparedB {
 public:
     // Prepares b.
-    TimedRight(Kernel kernel, const double* b, int inner, int cols, int stride, Buffer& storage,
-               ComputeTime& time)
+    TimedPreparedB(Kernel kernel, const double* b, int inner, int cols, int stride,
+                   Buffer& storage, ComputeTime& time)
         : time_(time) {
         const double start = MPI_Wtime();
-        right_.emplace(kernel, b, inner, cols, stride, storage);
+        prepared_.emplace(kernel, b, inner, cols, stride, storage);
         time_.prepare += MPI_Wtime() - start;
     }
 
     // With a b that was prepared elsewhere: nothing to do, nothing to count.
-    TimedRight(const Right& right, ComputeTime& time) : time_(time), right_(right) {}
+    TimedPreparedB(const PreparedB& prepared_b, ComputeTime& time)
+        : time_(time), prepared_(prepared_b) {}
 
-    const double* data() const { return right_->data(); }
+    const double* data() const { return prepared_->data(); }
 
     void multiply_add(const double* a, int rows, int a_stride, double* c, int c_stride) {
         const double start = MPI_Wtime();
-        right_->multiply_add(a, rows, a_stride, c, c_stride);
+        prepared_->multiply_add(a, rows, a_stride, c, c_stride);
         time_.multiply += MPI_Wtime() - start;
     }
 
 private:
     ComputeTime& time_;
-    std::optional<Right> right_;  // optional only so that the clock can start before it
+    std::optional<PreparedB> prepared_;  // optional only so that the clock can start before it
 };
 
 // Each of these is called by all processes of job.comm together and returns what the

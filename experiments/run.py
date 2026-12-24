@@ -34,6 +34,7 @@ RATE = {"textbook": 1e9, "ordered": 1e10, "packed": 4e10, "numpy": 5e10}
 KERNELS = ("textbook", "ordered", "packed")
 SIZES = (32, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048)
 SQUARES = (1, 4, 9, 16, 25, 36)
+NEAR_1024 = (1000, 1023, 1024, 1025)
 
 
 class RunFailed(Exception):
@@ -50,6 +51,7 @@ class Job:
     prepare: str = "-"
     threads: int = 1  # of NumPy
     timed: bool = True  # False: only its bytes are wanted, so 3 repeats are enough
+    count: int = 0  # repeats inside one launch; 0: chosen from the size
 
 
 def kernels(quick):
@@ -109,12 +111,22 @@ def bytes_moved(quick):
     ]
 
 
+def near_1024(quick):
+    """Is 1024, a power of two, a special size? One process at it and beside it."""
+    return [
+        Job("matmul", n, kernel=k, count=5)
+        for n in ((63, 64, 65) if quick else NEAR_1024)
+        for k in KERNELS
+    ]
+
+
 EXPERIMENTS = {
     "kernels": kernels,
     "scaling": scaling,
     "busy": busy,
     "sizes": sizes,
     "bytes": bytes_moved,
+    "near_1024": near_1024,
 }
 
 
@@ -122,6 +134,8 @@ def repeats(job, quick=False):
     """An odd number, so that the repeat with the median time is one that ran."""
     if quick:
         return 1 if job.program == "probe" else 3
+    if job.count:
+        return job.count
     if job.program == "probe" or not job.timed:
         return 3
     seconds = max(2 * job.size**3 / RATE[job.kernel], SHORTEST)

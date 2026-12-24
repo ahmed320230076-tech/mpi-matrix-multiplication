@@ -98,9 +98,9 @@ ComputeTime multiply_summa(const Job& job, Workspace& work) {
         const Panel panel = panel_at(first, job.inner, shape);
         broadcast_a_panel(panel, own, grid, work.panel_a);
         broadcast_b_panel(panel, own, grid, work.panel_b);
-        TimedRight right(job.kernel, work.panel_b.data(), panel.width, cols, cols, work.panels,
-                         time);
-        right.multiply_add(work.panel_a.data(), rows, panel.width, own.c, own.c_stride);
+        TimedPreparedB prepared_b(job.kernel, work.panel_b.data(), panel.width, cols, cols,
+                                  work.panels, time);
+        prepared_b.multiply_add(work.panel_a.data(), rows, panel.width, own.c, own.c_stride);
         first += panel.width;
     }
 

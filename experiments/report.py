@@ -89,6 +89,24 @@ def kernels_table(folder, short=False):
     return f"{table(['size', *head], out)}\n{note}\n"
 
 
+# ---- sizes beside 1024
+
+
+def near_table(folder):
+    rows = read_csv(folder, "near_1024")
+    jobs = grouped(rows, "rows", "kernel")
+    kernels = list(dict.fromkeys(row["kernel"] for row in rows))
+    out = []
+    for n in sorted({int(row["rows"]) for row in rows}):
+        times = {kernel: seconds_of(jobs[str(n), kernel]) for kernel in kernels}
+        ratio = number(median(times["textbook"]) / median(times["packed"]))
+        out.append([n, *(spread(times[kernel]) for kernel in kernels), ratio])
+    head = ["size", *(f"{kernel}, s" for kernel in kernels), "textbook / packed"]
+    launches = len({row["launch"] for row in rows})
+    note = f"One process. Seconds, median (min to max) of {launches} launches."
+    return f"{table(head, out)}\n{note}\n"
+
+
 # ---- scaling, parts and ceiling
 
 
@@ -360,6 +378,8 @@ def bytes_table(folder, short=False):
                     line.append(multiple(value))
                 else:
                     line.append(f"{multiple(value)} ({multiple(by_formula)})")
+                    if round(by_formula) != value:
+                        uneven.append(p)
             out.append(line)
         head = ["processes", *(label(*s) for s in splits)]
     else:
@@ -401,6 +421,7 @@ def bytes_table(folder, short=False):
 
 TABLES = {
     "kernels": ("The kernels, one computer", kernels_table),
+    "near_1024": ("Is 1024 a special size?", near_table),
     "scaling": ("More processes", scaling_table),
     "parts": ("Where the time goes", parts_table),
     "ceiling": ("The most this computer can give", ceiling_table),
@@ -429,6 +450,15 @@ def summary(tables):
     return "\n".join([*out, WORDS])
 
 
+def summary_tables(folder):
+    """Every table of the summary. The sizes beside 1024 are left out until measured."""
+    return {
+        name: make(folder)
+        for name, (_, make) in TABLES.items()
+        if name != "near_1024" or (Path(folder) / "near_1024.csv").is_file()
+    }
+
+
 def readme_tables(folder):
     """The tables of the README, shorter than those of the summary."""
     return {name: TABLES[name][1](folder, short=True) for name in IN_README}
@@ -453,7 +483,7 @@ def main(argv=None):
     if readme is None and args.results.resolve() == RESULTS:
         readme = ROOT / "README.md"
     try:
-        tables = {name: make(args.results) for name, (_, make) in TABLES.items()}
+        tables = summary_tables(args.results)
         if readme is not None:
             old = readme.read_text(encoding="utf-8")
             new = fill_readme(old, readme_tables(args.results))

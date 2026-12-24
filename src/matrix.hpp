@@ -68,3 +68,13 @@ inline Matrix random_matrix(int rows, int cols, std::uint64_t seed) {
     for (double& value : matrix.data) value = static_cast<int>(generator() % 19) - 9;
     return matrix;
 }
+
+// The two random matrices of one run. Different seeds give different a and different b.
+struct Factors {
+    Matrix a;
+    Matrix b;
+};
+
+inline Factors random_factors(int rows, int inner, int cols, std::uint64_t seed) {
+    return {random_matrix(rows, inner, 2 * seed), random_matrix(inner, cols, 2 * seed + 1)};
+}

@@ -90,19 +90,21 @@ const double* broadcast(const double* at_root, std::ptrdiff_t count, Buffer& sto
 
 }  // namespace
 
-TimedRight share_b(const Job& job, Workspace& work, ComputeTime& time) {
+TimedPreparedB share_b(const Job& job, Workspace& work, ComputeTime& time) {
     int rank = 0;
     MPI_Comm_rank(job.comm, &rank);
     if (job.prepare == Prepare::each) {
         const double* b = broadcast(job.b, row_start(job.inner, job.cols), work.b, job.comm);
-        return TimedRight(job.kernel, b, job.inner, job.cols, job.cols, work.panels, time);
+        return TimedPreparedB(job.kernel, b, job.inner, job.cols, job.cols, work.panels, time);
     }
     const std::ptrdiff_t size = prepared_size(job.kernel, job.inner, job.cols);
     if (rank == 0) {
-        TimedRight right(job.kernel, job.b, job.inner, job.cols, job.cols, work.panels, time);
-        broadcast(right.data(), size, work.panels, job.comm);
-        return right;
+        TimedPreparedB prepared_b(job.kernel, job.b, job.inner, job.cols, job.cols, work.panels,
+                                  time);
+        broadcast(prepared_b.data(), size, work.panels, job.comm);
+        return prepared_b;
     }
     const double* prepared = broadcast(nullptr, size, work.panels, job.comm);
-    return TimedRight(Right::from_prepared(job.kernel, prepared, job.inner, job.cols), time);
+    const auto arrived = PreparedB::from_prepared(job.kernel, prepared, job.inner, job.cols);
+    return TimedPreparedB(arrived, time);
 }

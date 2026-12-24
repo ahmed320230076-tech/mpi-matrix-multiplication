@@ -20,14 +20,14 @@ std::ptrdiff_t prepared_size(Kernel kernel, int inner, int cols);
 // The right-hand matrix b (inner x cols), prepared once and then used for any number of
 // rows of a. The object only points at its data: `b` and `storage` must stay alive and
 // unchanged as long as it is used.
-class Right {
+class PreparedB {
 public:
     // Prepares b. The packed kernel writes its panels into `storage`.
-    Right(Kernel kernel, const double* b, int inner, int cols, int stride, Buffer& storage);
+    PreparedB(Kernel kernel, const double* b, int inner, int cols, int stride, Buffer& storage);
 
     // A b that is already prepared: a copy of another object's data(), made for the same
     // kernel and sizes.
-    static Right from_prepared(Kernel kernel, const double* prepared, int inner, int cols);
+    static PreparedB from_prepared(Kernel kernel, const double* prepared, int inner, int cols);
 
     // The prepared form, prepared_size() elements, for sending it to another process. (For
     // textbook and ordered it is b itself, which is in one piece only if stride == cols.)
@@ -37,7 +37,7 @@ public:
     void multiply_add(const double* a, int rows, int a_stride, double* c, int c_stride) const;
 
 private:
-    Right(Kernel kernel, const double* data, int inner, int cols, int stride);
+    PreparedB(Kernel kernel, const double* data, int inner, int cols, int stride);
 
     Kernel kernel_;
     const double* data_;  // the panels, or b

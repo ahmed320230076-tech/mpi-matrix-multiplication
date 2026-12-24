@@ -9,14 +9,19 @@ import numpy as np
 from mpi4py import MPI
 
 
+def row_counts(rows, processes):
+    """Rows of each process: the first rows % processes processes get one row more."""
+    counts = np.full(processes, rows // processes)
+    counts[: rows % processes] += 1
+    return counts
+
+
 def multiply(comm, a, b):
     """Return a @ b at process 0 (None elsewhere). Only process 0 passes a and b."""
     rank, processes = comm.Get_rank(), comm.Get_size()
     rows, inner, cols = comm.bcast((*a.shape, b.shape[1]) if rank == 0 else None)
 
-    # The first rows % processes processes get one row more.
-    counts = np.full(processes, rows // processes)
-    counts[: rows % processes] += 1
+    counts = row_counts(rows, processes)
     starts = np.cumsum(counts) - counts
 
     local_a = np.empty((counts[rank], inner))
