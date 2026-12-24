@@ -40,6 +40,10 @@ def numpy(threads):
     return middle("kernels", kernel="numpy", threads=threads, rows=1024)
 
 
+def near_1024(name, size):
+    return middle("near_1024", kernel=name, rows=size)
+
+
 def best_speedup():
     one = middle("scaling", split="serial")
     jobs = {(row["split"], row["prepare"], row["processes"]) for row in rows("scaling")}
@@ -84,11 +88,11 @@ def moved(split, prepare):
 def wide_jobs():
     """How many timed jobs have a slowest launch above 1.5 times the fastest, and all of them."""
     jobs = {}
-    for name in ("kernels", "scaling", "sizes"):
+    columns = ("split", "kernel", "prepare", "threads", "rows", "processes")
+    for name in ("kernels", "scaling", "sizes", "near_1024"):
         for row in rows(name):
-            job = tuple(
-                row[c] for c in ("split", "kernel", "prepare", "threads", "rows", "processes")
-            )
+            # near_1024 was measured on another day, so its jobs count as jobs of their own.
+            job = (name == "near_1024", *(row[column] for column in columns))
             jobs.setdefault(job, []).append(float(row["seconds"]))
     return sum(max(times) > 1.5 * min(times) for times in jobs.values()), len(jobs)
 
@@ -119,6 +123,17 @@ CLAIMS = [
     (
         "still {:.0f} times slower than the good version on one",
         lambda: [kernel("textbook", 8) / kernel("packed")],
+    ),
+    (
+        "At sizes 1000, 1023 and 1025 one process is {:.0f} to {:.0f} times faster.",
+        lambda: [
+            pick(near_1024("textbook", n) / near_1024("packed", n) for n in (1000, 1023, 1025))
+            for pick in (min, max)
+        ],
+    ),
+    (
+        "Size 1024 takes {:.2f} s, 1023 only {:.2f} s and 1025 only {:.2f} s.",
+        lambda: [near_1024("textbook", n) for n in (1024, 1023, 1025)],
     ),
     (
         "eight processes need {:.3f} s, and a perfect split would need {:.3f} s. "
@@ -225,7 +240,7 @@ def test_where_demand_is_clearly_faster():
 
 
 def test_every_product_was_checked():
-    for name in ("scaling", "sizes", "bytes", "kernels"):
+    for name in ("scaling", "sizes", "bytes", "kernels", "near_1024"):
         assert {row["check"] for row in rows(name)} == {"ok"}
 
 

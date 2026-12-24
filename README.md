@@ -14,7 +14,9 @@ Size 2048 x 2048 unless stated otherwise, median of 5 launches, on a laptop with
 
 - **The multiplication itself matters most.** At size 1024, working in pieces that fit the caches, with vector
   instructions, makes one process 67 times faster than the textbook loops. Eight processes then add a factor of 2.0.
-  The textbook loops on eight processes are still 34 times slower than the good version on one.
+  The textbook loops on eight processes are still 34 times slower than the good version on one. But 1024 flatters
+  the good version: it is a power of two, the worst kind of size for the textbook loops. At sizes 1000, 1023 and
+  1025 one process is 31 to 37 times faster.
 - **Slower cores cost the most.** With the plain row split, eight processes need 0.206 s, and a perfect
   split would need 0.046 s. Of the difference, 0.073 s is cores that multiply more slowly when all are busy, 0.048 s
   is every process preparing the same matrix again, 0.030 s is moving data and 0.009 s is waiting for the slowest.
@@ -88,7 +90,9 @@ Bytes that reached another process, size n = 360, in multiples of n^2 elements o
 
 ## Three versions of the multiplication
 
-- **textbook**: three loops, as in the formula. It walks down the columns of b, which defeats the caches.
+- **textbook**: three loops, as in the formula. It walks down the columns of b, which defeats the caches. Size 1024
+  takes 2.88 s, 1023 only 1.53 s and 1025 only 1.56 s. The usual explanation: when a row has 1024 numbers, all
+  numbers of a column want the same few places in the cache and push each other out.
 - **ordered**: the same additions with the two inner loops swapped, so that memory is read in order.
 - **packed**: b is first copied into narrow panels (*prepared*). The work is then cut into blocks that fit the caches
   and small tiles that stay in registers. Goto and van de Geijn describe this scheme; unlike theirs, this version does
@@ -190,7 +194,7 @@ At size 32, the row split on four processes takes 5.9 times as long as one proce
 
 ```bash
 pip install numpy matplotlib mpi4py pytest
-python experiments/run.py      # about 25 minutes; leave the computer alone
+python experiments/run.py      # about half an hour; leave the computer alone
 python experiments/report.py   # results/summary.md and the tables in this file
 python experiments/plots.py    # the figures
 python -m pytest
@@ -202,7 +206,7 @@ All tables are in [results/summary.md](results/summary.md). The computer and the
 ## Limits
 
 - One laptop, Ubuntu inside Windows (WSL). No network, no second computer, no GPU, and no threads inside a process.
-- Times vary. In 10 of the 88 timed jobs the slowest launch took more than 1.5 times as long as the fastest. That is why
+- Times vary. In 10 of the 100 timed jobs the slowest launch took more than 1.5 times as long as the fastest. That is why
   the tables give ranges, and why I call something faster only if the ranges do not overlap.
 - The ceiling is a measurement too, not a law: rows on demand reached 1.88 with 2 processes, where the ceiling is 1.79.
 - With *once*, the others wait while process 0 prepares b. That time is part of *waiting* and *moving data*.

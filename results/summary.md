@@ -23,6 +23,17 @@ Made by `experiments/report.py` from the CSV files in this folder.
 
 Median (min to max) of 5 launches.
 
+## Is 1024 a special size?
+
+| size | textbook, s | ordered, s | packed, s | textbook / packed |
+| --- | --- | --- | --- | --- |
+| 1000 | 1.19 (1.19 to 1.2) | 0.312 (0.305 to 0.332) | 0.0388 (0.0385 to 0.0395) | 30.8 |
+| 1023 | 1.53 (1.5 to 1.71) | 0.338 (0.332 to 0.398) | 0.0419 (0.0417 to 0.0435) | 36.5 |
+| 1024 | 2.88 (2.76 to 2.95) | 0.333 (0.328 to 0.337) | 0.0441 (0.0439 to 0.0486) | 65.1 |
+| 1025 | 1.56 (1.53 to 1.7) | 0.329 (0.323 to 0.35) | 0.0444 (0.0438 to 0.0483) | 35.2 |
+
+One process. Seconds, median (min to max) of 5 launches.
+
 ## More processes
 
 One process without a split, size 2048: 0.367 (0.354 to 0.374) s.
