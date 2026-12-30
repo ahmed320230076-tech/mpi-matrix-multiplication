@@ -250,6 +250,12 @@ def test_the_tables_are_up_to_date():
     assert (RESULTS / "summary.md").read_text(encoding="utf-8") == report.summary(tables)
 
 
+def linked_file(target):
+    """What a link of the README leads to. The badge leads to a page on GitHub, made from a file."""
+    name = target.removeprefix("../../actions/workflows/").removesuffix("/badge.svg")
+    return ROOT / (target if name == target else f".github/workflows/{name}")
+
+
 def test_the_files_the_readme_points_to_exist():
     for link in re.findall(r"\]\(([^)#]+)\)", README):
-        assert (ROOT / link).is_file(), link
+        assert linked_file(link).is_file(), link

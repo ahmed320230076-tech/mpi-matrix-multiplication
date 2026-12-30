@@ -1,5 +1,7 @@
 # mpi-matrix-multiplication
 
+[![tests](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 Eight processes do not make a matrix product eight times faster. On the laptop used here they make it about twice as
 fast. This project measures where the rest goes, and compares four ways of splitting the work.
 
@@ -192,7 +194,12 @@ At size 32, the row split on four processes takes 5.9 times as long as one proce
 
 ## Measure it yourself
 
+Build the program first, as above. The Python packages go into an environment of their own (on Ubuntu this
+needs `sudo apt install python3-venv`):
+
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install numpy matplotlib mpi4py pytest
 python experiments/run.py      # about half an hour; leave the computer alone
 python experiments/report.py   # results/summary.md and the tables in this file
@@ -227,3 +234,7 @@ mpirun -n 4 python python/row_split.py 1001 500 300
 - R. Freivalds, *Probabilistic Machines Can Use Less Running Time*, 1977
 - R. van de Geijn and J. Watts, *SUMMA: Scalable Universal Matrix Multiplication Algorithm*, 1997
 - K. Goto and R. van de Geijn, *Anatomy of High-Performance Matrix Multiplication*, 2008
+
+## License
+
+[MIT](LICENSE)
